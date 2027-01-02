@@ -18,7 +18,9 @@ class ScreenControlService : AccessibilityService() {
         private val blocked = listOf(
             "bank", "बैंक", "pay", "upi", "wallet", "paisa", "bhim", "npci", "sbi", "yono",
             "hdfc", "icici", "axis", "kotak", "pnb", "canara", "mobikwik", "freecharge",
-            "dreamplug", "zerodha", "groww", "upstox", "dhan", "packageinstaller",
+            "dreamplug", "zerodha", "groww", "upstox", "dhan", "binance", "crypto", "coindcx",
+            "angelone", "angel one", "trading", "stock", "finance", "money", "loan", "credit",
+            "packageinstaller",
             "permissioncontroller", "com.android.settings"
         )
 
