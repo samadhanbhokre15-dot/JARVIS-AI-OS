@@ -121,7 +121,11 @@ object Ai {
                 limited.forEach { cool[it] = now + 120000 }
                 val task = a?.let { doLine.find(it) }?.groupValues?.get(1)?.trim(' ', '"', '<', '>', '*')
                 val query = a?.let { searchLine.find(it) }?.groupValues?.get(1)?.trim(' ', '"', '<', '>', '*')
-                if (task != null) {
+                val msg = a?.let { msgLine.find(it) }?.groupValues
+                if (msg != null) {
+                    remember(text, "WhatsApp message to ${msg[1].trim()}: ${msg[2].trim()}")
+                    done(Messenger.start(app, msg[1].trim(), msg[2].trim(), done))
+                } else if (task != null) {
                     done(Agent.start(app, "$task (user said: $text)", done))
                 } else if (query != null && canSearch) {
                     Research.start(app, query, text, done)
@@ -133,6 +137,7 @@ object Ai {
         }.start()
     }
 
+    private val msgLine = Regex("^\\W*MSG:\\s*([^|\\n]+)\\|\\s*([\\s\\S]+)", RegexOption.IGNORE_CASE)
     private val doLine = Regex("^\\W*DO:\\s*(.+)", RegexOption.IGNORE_CASE)
     private val searchLine = Regex("^\\W*SEARCH:\\s*(.+)", RegexOption.IGNORE_CASE)
 
@@ -159,6 +164,10 @@ object Ai {
             "inside an app), never refuse and never say it is done: reply with only one line, " +
             "DO: followed by the complete task in clear English, keeping names and text to type " +
             "exactly as given. Use DO only for what the user asks now. " +
+            "But to send a WhatsApp text message, reply with only MSG: contact name | message. " +
+            "Example: 'whatsapp pe prem bro ko hi message send karo' gives MSG: prem bro | hi. " +
+            "Keep the contact name and the message exactly as the user gave them, and ask only if " +
+            "the contact or the message is really missing. The user confirms before it is sent. " +
             "Otherwise reply in the language the user speaks (Hindi in Devanagari script, or " +
             "English), in at most 5 short sentences. Plain text only: no markdown, no lists, no emojis."
 

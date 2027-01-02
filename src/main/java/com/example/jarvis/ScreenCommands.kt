@@ -52,7 +52,12 @@ object ScreenCommands {
 
         if (low in setOf("stop", "ruko", "रुको", "बंद करो")) {
             if (Research.running) return Research.stop()
+            if (Messenger.running) return Messenger.stop()
             if (Agent.running) return Agent.stop()
+        }
+        if (Messenger.waiting) {
+            if (yes) return Messenger.confirm()
+            if (no) return Messenger.stop()
         }
         if (Agent.running && Agent.waiting) {
             if (yes) return Agent.confirm()

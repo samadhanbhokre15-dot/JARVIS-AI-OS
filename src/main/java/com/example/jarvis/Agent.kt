@@ -44,7 +44,7 @@ object Agent {
         val s = ScreenControlService.instance
             ?: return "Screen Control बंद है। 'screen settings' कहकर चालू करें।"
         if (Ai.order(c, "").isEmpty()) return "पहले सेटिंग में API key डालिए।"
-        if (running) return "एक काम चल रहा है। रोकने के लिए 'रुको' कहें।"
+        if (running || Messenger.running) return "एक काम चल रहा है। रोकने के लिए 'रुको' कहें।"
         if (allowedApps(s).isEmpty()) return "'screen settings' में अपनी apps पर टिक करें।"
         goal = text
         report = done
