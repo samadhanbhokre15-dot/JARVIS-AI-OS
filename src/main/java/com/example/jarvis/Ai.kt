@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 
 class RateLimit : Exception()
 
@@ -27,7 +28,7 @@ object Ai {
         P("groq", "Groq", false, "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
     )
 
-    private val cool = HashMap<String, Long>()
+    private val cool = ConcurrentHashMap<String, Long>()
     private val hist = ArrayList<Pair<String, String>>()
     private val ui = Handler(Looper.getMainLooper())
 
@@ -66,6 +67,11 @@ object Ai {
         } else {
             null
         }
+    }
+
+    /** Skips this AI for two minutes after it says its limit is used up. */
+    fun limited(id: String) {
+        cool[id] = System.currentTimeMillis() + 120000
     }
 
     /** AIs that have a key, best first, skipping those that just hit their limit. */
@@ -113,8 +119,11 @@ object Ai {
             ui.post {
                 val now = System.currentTimeMillis()
                 limited.forEach { cool[it] = now + 120000 }
+                val task = a?.let { doLine.find(it) }?.groupValues?.get(1)?.trim(' ', '"', '<', '>', '*')
                 val query = a?.let { searchLine.find(it) }?.groupValues?.get(1)?.trim(' ', '"', '<', '>', '*')
-                if (query != null && canSearch) {
+                if (task != null) {
+                    done(Agent.start(app, "$task (user said: $text)", done))
+                } else if (query != null && canSearch) {
                     Research.start(app, query, text, done)
                 } else {
                     if (a != null) remember(text, a)
@@ -124,6 +133,7 @@ object Ai {
         }.start()
     }
 
+    private val doLine = Regex("^\\W*DO:\\s*(.+)", RegexOption.IGNORE_CASE)
     private val searchLine = Regex("^\\W*SEARCH:\\s*(.+)", RegexOption.IGNORE_CASE)
 
     /** Keeps the last few turns so follow-up questions make sense. Call on the main thread. */
@@ -144,7 +154,11 @@ object Ai {
                 "or you are not sure, do not answer: reply with only one line, " +
                 "SEARCH: followed by a clear standalone Google query. "
             else "If you are not sure or it needs fresh facts, say so. ") +
-            "You cannot tap, open or change anything, so never claim that you did. " +
+            "You CAN operate this Android tablet and its apps. If the user wants something done on " +
+            "the device (open, close, play, tap, type, scroll, new tab, change or find something " +
+            "inside an app), never refuse and never say it is done: reply with only one line, " +
+            "DO: followed by the complete task in clear English, keeping names and text to type " +
+            "exactly as given. Use DO only for what the user asks now. " +
             "Otherwise reply in the language the user speaks (Hindi in Devanagari script, or " +
             "English), in at most 5 short sentences. Plain text only: no markdown, no lists, no emojis."
 

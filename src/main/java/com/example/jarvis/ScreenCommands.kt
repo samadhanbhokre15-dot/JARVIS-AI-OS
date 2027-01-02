@@ -31,6 +31,12 @@ object ScreenCommands {
         "telegram|spotify|\\bmaps?\\b|यूट्यूब|प्ले ?स्टोर|अमेज़?न|फ्लिपकार्ट|इंस्टाग्राम|फेसबुक|" +
         "व्हाट्सएप|टेलीग्राम|मैप", RegexOption.IGNORE_CASE)
 
+    // "niche scroll karo", "scroll up please", "स्क्रीन नीचे स्क्रॉल करो"
+    private val quickScroll = Regex("(?=.*(?:scroll|स्क्रॉल))(?:(?:scroll|स्क्रॉल|screen|स्क्रीन|page|पेज|" +
+        "ko|को|down|up|डाउन|अप|niche|neeche|niche|नीचे|upar|uper|ऊपर|karo|kar|kare|करो|कर|करें|do|दो|" +
+        "please|thoda|थोड़ा|aur|और)(?:\\s+|$))+")
+    private val up = Regex("(?:^|\\s)(?:up|upar|uper|ऊपर|अप)(?:\\s|$)")
+
     fun query(text: String): String? {
         val body = text.replace(lead, "")
         val found = searchLast.find(body) ?: searchFirst.find(body) ?: return null
@@ -70,6 +76,7 @@ object ScreenCommands {
         val action: (ScreenControlService) -> String = when {
             low in setOf("scroll down", "स्क्रॉल डाउन", "नीचे स्क्रॉल करो") -> { s -> s.scroll(true) }
             low in setOf("scroll up", "स्क्रॉल अप", "ऊपर स्क्रॉल करो") -> { s -> s.scroll(false) }
+            quickScroll.matches(low) -> { s -> s.scroll(!up.containsMatchIn(low)) }
             low in setOf("back", "go back", "बैक", "पीछे जाओ") -> { s -> s.back() }
             low in setOf("home", "go home", "होम", "होम पर जाओ") -> { s -> s.home() }
             type.matches(text) -> { s -> s.type(type.find(text)!!.groupValues[1]) }
