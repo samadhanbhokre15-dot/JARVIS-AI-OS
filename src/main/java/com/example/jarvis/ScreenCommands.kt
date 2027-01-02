@@ -22,7 +22,7 @@ object ScreenCommands {
         RegexOption.IGNORE_CASE)
     private val searchLast = Regex("^(.+?)\\s+(?:(?:ki|ke|ka|की|के|का)\\s+)?" +
         "(?:(?:bare|baare|बारे)\\s+(?:me|mein|में)\\s+)?(?:(?:puri|poori|proper|sahi|पूरी|सही)\\s+)?" +
-        "(?:$INFO(?:\\s+(?:$FIND|$TELL|$SEARCH\\s+$DO))?|$SEARCH\\s+$DO|$FIND)(?:\\s+$TELL)?$",
+        "(?:$INFO(?:\\s+(?:$FIND|$TELL|$SEARCH\\s+$DO))?|$SEARCH(?:\\s+$DO)?|$FIND)(?:\\s+$TELL)?$",
         RegexOption.IGNORE_CASE)
     private val lead = Regex("^(?:(?:mujhe|muje|मुझे)\\s+)?(?:(?:chrome|google|क्रोम|गूगल)\\s+" +
         "(?:(?:me|mein|par|pe|में|पर)\\s+)?(?:(?:open|kholo|khol|kholkar|ओपन|खोलो|खोल|खोलकर)\\s+" +

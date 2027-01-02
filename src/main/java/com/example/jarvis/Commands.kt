@@ -14,21 +14,32 @@ class Commands(private val a: Context, private val isHi: () -> Boolean) {
 
     private fun has(t: String, vararg k: String) = k.any { t.contains(it) }
 
+    // Real questions go to AI even when they contain a command word like "flash" or "launch".
+    private val asks = Regex("(?:^|\\s)(?:क्यों|कैसे|कैसा|कैसी|कौन|कब|कहाँ|कहां|किस|किसने|मतलब|" +
+        "kyu|kyun|kyon|kaise|kaisa|kaun|kon|kab|kaha|kahan|kisne|matlab|why|how|who|when|where|which|" +
+        "(?:क्या|kya)\\s+(?:है|हैं|होता|होती|hai|he|hota|hoti)|what is|what are)(?:\\s|$)")
+    private val clock = Regex("(?:(?:abhi|अभी|what|whats|is|the|it|now|current|kya|क्या|kitna|kitne|" +
+        "कितना|कितने|time|टाइम|समय|samay|baje|बजे|hua|हुआ|ho|हो|hai|he|है|हैं|raha|rahe|रहा|रहे|gaya|" +
+        "गया|gaye|गए|batao|बताओ|please|jarvis|जारविस)(?:\\s+|$))+")
+    private val clockWord = Regex("time|टाइम|समय|samay|baje|बजे")
+
     fun route(text: String): String? {
         ScreenCommands.handle(a, text)?.let { return it }
         val t = text.lowercase(Locale.ROOT)
         val short = t.trim().split(" ").size <= 6
         if (!short) return null
+        val plain = t.replace(Regex("[?!.,।']"), "").trim()
+        if (clock.matches(plain) && clockWord.containsMatchIn(plain)) {
+            val now = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date())
+            return tr("अभी $now बजे हैं।", "It is $now now.")
+        }
+        if (asks.containsMatchIn(plain)) return null
         return when {
             has(t, "टॉर्च", "टार्च", "टोर्च", "फ्लैश", "फ़्लैश", "torch", "flash") ->
                 torch(!has(t, "बंद", "बन्द", "बुझा", "ऑफ", "off"))
             has(t, "खोल", "ओपन", "लॉन्च", "open", "launch") -> openApp(t)
             has(t, "आवाज", "वॉल्यूम", "साउंड", "volume", "sound") ->
                 volume(has(t, "बढ", "ज्यादा", "ज़्यादा", "तेज", "अप", "increase", "up", "louder"))
-            has(t, "समय", "टाइम", "बजे", "time") -> {
-                val now = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date())
-                tr("अभी $now बजे हैं।", "It is $now now.")
-            }
             else -> null
         }
     }

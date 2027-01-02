@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Date
 
 class RateLimit : Exception()
 
@@ -23,11 +24,10 @@ object Ai {
 
     val all = listOf(
         P("gemini", "Gemini", true, "https://generativelanguage.googleapis.com/v1beta/models/", "gemini-flash-latest"),
-        P("groq", "Groq", false, "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile")
+        P("groq", "Groq", false, "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
     )
 
     private val cool = HashMap<String, Long>()
-    private val cache = LinkedHashMap<String, String>()
     private val hist = ArrayList<Pair<String, String>>()
     private val ui = Handler(Looper.getMainLooper())
 
@@ -42,7 +42,8 @@ object Ai {
     fun key(c: Context, id: String): String = get(c, "key_$id")
 
     fun model(c: Context, id: String): String {
-        val m = get(c, "model_$id")
+        // Groq shut llama-3.3 down in August 2026: ignore it if it is still saved in Settings.
+        val m = get(c, "model_$id").let { if (it == "llama-3.3-70b-versatile") "" else it }
         return if (m.isEmpty()) all.firstOrNull { it.id == id }?.defModel ?: "" else m
     }
 
@@ -67,7 +68,8 @@ object Ai {
         }
     }
 
-    private fun order(c: Context, text: String): List<P> {
+    /** AIs that have a key, best first, skipping those that just hit their limit. */
+    fun order(c: Context, text: String): List<P> {
         val withKey = (all + extras(c)).filter { key(c, it.id).isNotEmpty() }
         val firstId = if (text.trim().split(" ").size <= 6) "groq" else first(c)
         val sorted = withKey.sortedBy { if (it.id == firstId) 0 else 1 }
@@ -77,12 +79,6 @@ object Ai {
     }
 
     fun ask(c: Context, text: String, hindi: Boolean, done: (String) -> Unit) {
-        val q = text.trim().lowercase()
-        val hit = cache[q]
-        if (hit != null) {
-            done(hit)
-            return
-        }
         val list = order(c, text)
         if (list.isEmpty()) {
             done(if (hindi) "पहले Settings में कोई API key डालिए।" else "Please add an API key in Settings first.")
@@ -90,13 +86,14 @@ object Ai {
         }
         val app = c.applicationContext
         val snap = ArrayList(hist)
+        val canSearch = Research.problem(c) == null && !Agent.running
         Thread {
             val limited = ArrayList<String>()
             val errs = ArrayList<String>()
             var ans: String? = null
             for (p in list) {
                 try {
-                    ans = call(app, p, text, hindi, snap)
+                    ans = call(app, p, text, canSearch, snap)
                     break
                 } catch (e: RateLimit) {
                     limited.add(p.id)
@@ -116,16 +113,40 @@ object Ai {
             ui.post {
                 val now = System.currentTimeMillis()
                 limited.forEach { cool[it] = now + 120000 }
-                if (a != null) {
-                    cache[q] = a
-                    if (cache.size > 30) cache.remove(cache.keys.first())
-                    hist.add(Pair(text, a))
-                    if (hist.size > 3) hist.removeAt(0)
+                val query = a?.let { searchLine.find(it) }?.groupValues?.get(1)?.trim(' ', '"', '<', '>', '*')
+                if (query != null && canSearch) {
+                    Research.start(app, query, text, done)
+                } else {
+                    if (a != null) remember(text, a)
+                    done(out)
                 }
-                done(out)
             }
         }.start()
     }
+
+    private val searchLine = Regex("^\\W*SEARCH:\\s*(.+)", RegexOption.IGNORE_CASE)
+
+    /** Keeps the last few turns so follow-up questions make sense. Call on the main thread. */
+    fun remember(question: String, answer: String) {
+        hist.add(Pair(question, answer))
+        if (hist.size > 3) hist.removeAt(0)
+    }
+
+    private fun prompt(canSearch: Boolean) =
+        "You are Jarvis, a friendly and accurate voice assistant. Today is ${Date()}. " +
+            "Questions may be indirect, twisted, misspelled, or mix Hindi, Marathi and English. " +
+            "First work out what the user really wants, using the earlier turns for words like " +
+            "'it' or 'that one', then answer exactly that. Check arithmetic, riddles and trick " +
+            "questions step by step silently, and point out a wrong assumption in the question. " +
+            "If the meaning is truly unclear, ask one short question. Never invent facts. " +
+            (if (canSearch) "If a correct answer needs fresh or exact outside facts (prices, " +
+                "weather, news, dates, exams, scores, who holds a post, products, laws, places) " +
+                "or you are not sure, do not answer: reply with only one line, " +
+                "SEARCH: followed by a clear standalone Google query. "
+            else "If you are not sure or it needs fresh facts, say so. ") +
+            "You cannot tap, open or change anything, so never claim that you did. " +
+            "Otherwise reply in the language the user speaks (Hindi in Devanagari script, or " +
+            "English), in at most 5 short sentences. Plain text only: no markdown, no lists, no emojis."
 
     private fun part(role: String, t: String): JSONObject =
         JSONObject().put("role", role)
@@ -141,14 +162,14 @@ object Ai {
     }
 
     private fun call(
-        c: Context, p: P, text: String, hindi: Boolean, h: List<Pair<String, String>>
+        c: Context, p: P, text: String, canSearch: Boolean, h: List<Pair<String, String>>
     ): String {
         val m = model(c, p.id)
         val models = if (p.gemini) listOf(m, "gemini-flash-lite-latest").distinct() else listOf(m)
         var last: Exception = Exception("no model")
         for (md in models) {
             try {
-                return callOne(c, p, md, text, hindi, h)
+                return callOne(c, p, md, text, canSearch, h)
             } catch (e: RateLimit) {
                 throw e
             } catch (e: Exception) {
@@ -159,12 +180,10 @@ object Ai {
     }
 
     private fun callOne(
-        c: Context, p: P, m: String, text: String, hindi: Boolean, h: List<Pair<String, String>>
+        c: Context, p: P, m: String, text: String, canSearch: Boolean, h: List<Pair<String, String>>
     ): String {
         val k = key(c, p.id)
-        val sys = "You are Jarvis, a friendly voice assistant. Reply in the same language " +
-            "the user speaks (Hindi in Devanagari script, or English). Keep the answer to " +
-            "at most 3 short sentences. Plain text only: no markdown, no lists, no emojis."
+        val sys = prompt(canSearch)
         val body = JSONObject()
         val url: String
         if (p.gemini) {
@@ -180,7 +199,7 @@ object Ai {
                 "systemInstruction",
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys)))
             )
-            body.put("generationConfig", JSONObject().put("maxOutputTokens", 800))
+            body.put("generationConfig", JSONObject().put("maxOutputTokens", 2048))
         } else {
             url = p.url
             val msgs = JSONArray()
@@ -192,7 +211,7 @@ object Ai {
             msgs.put(chat("user", text))
             body.put("model", m)
             body.put("messages", msgs)
-            body.put("max_tokens", if (p.id.startsWith("x")) 1000 else 300)
+            body.put("max_tokens", 1500)
         }
         val con = URL(url).openConnection() as HttpURLConnection
         try {
