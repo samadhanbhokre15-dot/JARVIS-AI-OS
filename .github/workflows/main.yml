@@ -1,7 +1,5 @@
-name: Build APK
+name: Build APK (old, manual)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 jobs:
   build:
@@ -12,6 +10,24 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # The same key every time, so a new APK updates Jarvis and keeps its settings.
+      - name: Load signing key
+        env:
+          RAW: ${{ secrets.JARVIS_PASS }}
+        run: |
+          PASS="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          if [ -z "$PASS" ]; then
+            echo "::error::JARVIS_PASS secret is missing. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          export PASS
+          mkdir -p "$HOME/.android"
+          if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -a -pass env:PASS \
+            -in .github/workflows/jarvis-key-locked.txt -out "$HOME/.android/debug.keystore"; then
+            echo "::error::JARVIS_PASS is wrong, or jarvis-key-locked.txt is missing."
+            exit 1
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
@@ -19,4 +35,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-apk
-          path: build/outputs/apk/debug/app-debug.apk
+          path: build/outputs/apk/debug/*.apk
